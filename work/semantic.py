@@ -24,10 +24,9 @@ def classify(status: dict) -> str:
     """
     # TODO 3: a sensor that sends a value <= 1 % is broken ('sensor_fault');
     #         otherwise compare avg_moisture with the moisture_min / moisture_max of the plot.
-    # A plain Python rule (Course 3, "a rule in Python"): 0 LLM call, always the same answer.
-    if status["min_moisture"] <= 1:            # one sensor of the plot sends ~0 -> broken
+    if status["min_moisture"] <= 1:
         return "sensor_fault"
-    info = plot_info(status["plot_id"])        # normal range of THIS plot (plots.json)
+    info = plot_info(status["plot_id"])
     avg = status["avg_moisture"]
     if avg < info["moisture_min"]:
         return "dry"

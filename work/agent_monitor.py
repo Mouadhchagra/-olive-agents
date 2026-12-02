@@ -26,7 +26,6 @@ def get_plot_info(plot_id: str) -> str:
     """Return what we know about a plot: olive variety, area in hectares,
     normal moisture range (moisture_min, moisture_max in %) and its irrigation valve."""
     # TODO 4: return the information of the plot (semantic layer) as a JSON string
-    # The model only reads text: a tool result goes back to it as a ToolMessage (a string).
     return json.dumps(plot_info(plot_id))
 
 
@@ -49,7 +48,6 @@ class PlotReport(BaseModel):
 #   - always call get_plot_info before answering
 #   - explain with the numbers, in simple words, and recommend ONE action
 #   - it never opens or closes a valve: the farmer decides
-# Bonus: before advising irrigation, the agent checks the rain forecast.
 SYSTEM_PROMPT = (
     "You are the irrigation assistant of an olive farm. "
     "Your reports are read by the farmer, who is not an engineer: use simple words.\n"
@@ -82,14 +80,13 @@ def analyse(agent, status: dict) -> dict:
     # TODO 6: write the question for the agent (plot, window, average and minimum moisture,
     #         number of readings, and the state given by the rule), call the agent,
     #         and get its PlotReport from result["structured_response"].
-    # The server keeps nothing between calls (Course 1): everything the model must know is here.
     question = (f"Plot {status['plot_id']}, window starting at {status['window_start']}: "
                 f"average moisture {status['avg_moisture']} %, "
                 f"minimum moisture {status['min_moisture']} %, "
                 f"{status['n_readings']} readings. "
                 f"State given by the rules: {state}.")
     result = agent.invoke({"messages": [{"role": "user", "content": question}]})
-    report = result["structured_response"].model_dump()   # PlotReport (Pydantic) -> dict
+    report = result["structured_response"].model_dump()
     report.update(state=state, window_start=status["window_start"])
     return report
 

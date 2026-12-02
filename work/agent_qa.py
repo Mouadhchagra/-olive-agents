@@ -29,8 +29,6 @@ def daily_moisture(plot_id: str) -> str:
 
 # Part C: add at least one tool of your choice, for example driest_plots(day):
 #         the plots of one day sorted from the driest to the wettest.
-# My tools ignore the readings <= 1 %: the semantic rule says they come from a broken
-# sensor (S18), and they would make P5 look much drier than it really is.
 def valid(df):
     return df[df["soil_moisture"] > 1]
 
@@ -60,7 +58,7 @@ def hourly_moisture(plot_id: str, day: str) -> str:
     return f"{plot_id} on {day}, average moisture (%) per hour:\n" + r.to_string()
 
 
-TOOLS = [daily_moisture, driest_plots, hourly_moisture]          # Part C: my 2 tools added
+TOOLS = [daily_moisture, driest_plots, hourly_moisture]
 PROMPT = ("You answer the questions of an olive farmer about the soil moisture of his plots (P1 to P6). "
           "Always use the tools to get the numbers; never invent a number. Answer in 1 to 3 short sentences.")
 

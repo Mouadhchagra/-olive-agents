@@ -30,7 +30,7 @@ simulator (24 sensors) ──► Kafka "soil-readings" ──► Spark Structure
 | C | `agent_qa.py` | 2 new tools: `driest_plots(day)` and `hourly_moisture(plot_id, day)` (ignore readings ≤ 1 %) |
 | Bonus | `agent_monitor.py` | the prompt makes the agent call `get_rain_forecast` before advising irrigation (≥ 10 mm → wait) |
 
-Tests: `FAKE_LLM=1 python tests/test_scenarios.py` → **3/3 scenarios passed** (our code is right).
+Tests: `FAKE_LLM=1 python tests/test_scenarios.py` → **3/3 scenarios passed**.
 With Qwen 2.5 3B (3 runs, same result each time): **P3 FAIL** (level `warning` instead of `alert`; it
 called `get_plot_info` and `PlotReport` in the same turn, so it wrote the report before reading the
 range: "normal range of 15.9 % to 17.4 %"), then **P1 stops the test**: Qwen answered in plain text
@@ -51,8 +51,7 @@ incomplete values (n_readings < 4) — the agent would react to half-finished nu
 **Q2 · Why is the state decided by a Python rule, not by the LLM?** Comparing 17.4 with 22 is
 not a language task. The rule is always right, always gives the same answer, costs 0 call
 (≈ 0.00002 s instead of ≈ 8 s), and can be tested (`test_scenarios.py`). An LLM samples tokens:
-it can say "17.4 is above 22", and two runs can give two answers (Course 1: "the prompt steers
-the model, it never forces it"). The LLM is used only for what needs language: explaining to
+it can say "17.4 is above 22", and two runs can give two answers. The LLM is used only for what needs language: explaining to
 the farmer. Also, a wrong state could make the farmer irrigate for nothing: a decision like
 this must be checkable.
 
@@ -60,7 +59,7 @@ this must be checkable.
 10 minutes of farm time = every ~1 s of real time, so about 6 messages per second. One report
 takes 10–30 s on a laptop (and Ollama answers one request at a time). Calling it on every
 message would build a queue that never empties, and the farmer would receive the same "P1 is ok"
-hundreds of times. Course 3: total time = calls × (read + write) — the best optimisation is
+hundreds of times. Total time = calls × (read + write), so the best optimisation is
 *one call fewer*. Same state → same report, so we skip the call (like a cache). In our run
 (240 rounds = 40 h of farm time, **1 422 plot-status messages**) the LLM was called **14 times** (instead of 1 422).
 It should be 2 (P5 → `sensor_fault`, P3 → `dry`), but we saw that Spark sends the windows of one
@@ -78,12 +77,12 @@ faulty ones apart:
 is broken. Then the rule can say "sensor S18 is broken" AND still check if P5 is dry.
 
 **Q5 · One limit of our agents.** The monitoring agent cannot say *which* sensor is broken:
-`plot-status` only contains the average and the minimum of the plot, not the sensor ids
-(an agent only sees its slice of the state — Course 1, principle 9). So it can only say
+`plot-status` only contains the average and the minimum of the plot, not the sensor ids.
+So it can only say
 "check the sensors of P5", not "check S18". Observed with Qwen 2.5 3B: **it invents numbers** even
 after calling the tool: P5 "normal range 0.0 % - 100.0 %", P3 "19.5 % to 21.7 %" (the real ranges are
 20–35 % and 22–38 %); it says "no rain is expected" for P3 while 12 mm are forecast; once it advised
-"check sensor S18" for P3 (S18 is in P5: copied from the example in the `PlotReport` description).
+"check sensor S18" for P3, but S18 is in P5.
 It also sometimes answers in plain text instead of `PlotReport`: then `structured_response` is `None`,
 and `main()` sends "LLM unavailable: AttributeError" (5 of the 14 reports). It gave level `warning`
 for a dry plot. A report takes ≈ 8–25 s. The **state** stays right because it comes from the Python
@@ -101,29 +100,29 @@ rule (Q2); the text of a 3B model must be checked by the farmer.
 The 3rd answer is wrong: the given tool `daily_moisture` does not remove the 0.0 values of the
 broken sensor S18, so the minimum of P5 is 0.0 % on both days. The real minimum (valid readings)
 is 23.9 % on 07-01 and 23.8 % on 07-02: P5 was never dry. The model only repeats what the tool
-returns ("fix the data before you blame the model"). Our own tools filter readings ≤ 1 %, the same
+returns. Our own tools filter readings ≤ 1 %, the same
 rule as `classify()`; `daily_moisture` should do it too. Answer 1 is also a trap for the farmer:
 P6 has the lowest number, but its normal range is 18–32 %, so it is fine; the plot in trouble is
 P3, which is below its own minimum (22 %) from about 17:40.
 
-## 3. Agent reports (copied from `python agent_monitor.py`, run of 2026-12-02)
+## 3. Agent reports
 
 ```
 [ALERT] P5 · Plot P5 moisture is very low at 20.3%, below the normal range of 0.0% to 100.0%. Sensor
         fault prevents accurate readings. No irrigation is recommended until the sensor is fixed.
-    → no action                                          (state=sensor_fault, window 2026-07-01 16:10)
+    → no action
 
 [INFO] P5 · P5: state ok (LLM unavailable: AttributeError)
-    → check the dashboard                                (state=ok, older window 2026-07-01 15:40)
+    → check the dashboard
 
 [ALERT] P3 · The moisture in P3 is 21.5%, which is below the normal range of 19.9% to 22.0%. It's
         currently dry. No rain is expected in the next 24 hours. Wait for rain before irrigating.
-    → no action                                          (state=dry, window 2026-07-01 19:10)
+    → no action
 
 [WARNING] P3 · The moisture in P3 is 21.7%, which is below the normal range of 20.4% to 22.0%. It's
         currently dry. Rain forecast for the next 24 hours is expected to be 10 mm or more. Wait for
         the rain instead of irrigating.
-    → no action                                          (state=dry, window 2026-07-01 18:30)
+    → no action
 ```
 S18 breaks at farm time 16:00 (≈ 1 min after the start), P3 becomes dry at ≈ 17:40–20:00 (≈ 1 min 30;
 its average is close to 22 %, so it goes dry/ok/dry). Bonus: in the last report the agent used the
